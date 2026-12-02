@@ -21,6 +21,8 @@
 // Usage:
 //   logoglow [rise_s (5)] [fall_s (5)] [off_s (5)]   breathe (run as a daemon)
 //   logoglow --setup [nits (100)]                    pin the lit brightness (run once; persisted by macOS)
+//   logoglow --on [fade_s (1)]                       turn the logo on now (steady, no daemon needed)
+//   logoglow --off [fade_s (1)]                      turn the logo off now
 //   logoglow --status                                show the current logo state
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
@@ -89,6 +91,15 @@ static int setup(double nits) {
   return 0;
 }
 
+// One-shot fade to on/off. The lit level is whatever --setup pinned; once on,
+// macOS keeps it there (and turns it on again after sleep), so no daemon is needed.
+static int turn(BOOL on, double seconds) {
+  if (!(seconds >= 0 && seconds <= 60)) { fprintf(stderr, "fade seconds must be 0-60\n"); return 2; }
+  if (!shouldRun()) { fprintf(stderr, "built-in display is off or the session is locked; nothing sent\n"); return 1; }
+  fadeTo(on, seconds > 0 ? seconds : 0.01);
+  return 0;
+}
+
 static int status(void) {
   NSDictionary *s = copyProp(@"LEPWMState");
   if (!s) { fprintf(stderr, "no glowing logo found\n"); return 1; }
@@ -105,8 +116,10 @@ int main(int argc, char **argv) { @autoreleasepool {
   if (!gClient) return 1;
   if (argc > 1 && !strcmp(argv[1], "--setup")) return setup(argc > 2 ? atof(argv[2]) : 100);
   if (argc > 1 && !strcmp(argv[1], "--status")) return status();
+  if (argc > 1 && !strcmp(argv[1], "--on")) return turn(YES, argc > 2 ? atof(argv[2]) : 1.0);
+  if (argc > 1 && !strcmp(argv[1], "--off")) return turn(NO, argc > 2 ? atof(argv[2]) : 1.0);
   if (argc > 1 && argv[1][0] == '-') {
-    fprintf(stderr, "usage: logoglow [rise_s] [fall_s] [off_s] | --setup [nits] | --status\n"); return 2; }
+    fprintf(stderr, "usage: logoglow [rise_s] [fall_s] [off_s] | --setup [nits] | --on [fade_s] | --off [fade_s] | --status\n"); return 2; }
 
   double rise = argc > 1 ? atof(argv[1]) : 5, fall = argc > 2 ? atof(argv[2]) : 5, off = argc > 3 ? atof(argv[3]) : 5;
   if (!(rise > 0 && fall > 0 && off >= 0)) { fprintf(stderr, "usage: logoglow [rise_s] [fall_s] [off_s]\n"); return 2; }
