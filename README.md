@@ -145,5 +145,14 @@ sudo defaults write com.apple.CoreBrightness LEBacklightMode -int 0
 ```
 logoglow.m                     本体（Objective-C、1 ファイル）
 Makefile                       ビルド・インストール・設定
+LICENSE                        ライセンス（MIT）
 launchd/local.logoglow.plist.in  自動起動の設定（LaunchAgent）のひな形
 ```
+
+## ライセンス
+
+MIT License — Copyright (c) 2026 HiroakiWest
+
+自由に使用・改変・再配布できます。
+改変版や再配布版にも、著作権表示と元リポジトリ（https://github.com/HiroakiWest/logoglow ）への参照を、
+[LICENSE](LICENSE) の本文と一緒に必ず残してください。

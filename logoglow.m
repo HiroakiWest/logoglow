@@ -1,5 +1,8 @@
 // logoglow: MacBook Pro (PROLED) 背面リンゴマークをゆっくり明滅させる常駐プロセス
 //
+// Copyright (c) 2026 HiroakiWest — Original: https://github.com/HiroakiWest/logoglow
+// MIT License (see LICENSE). 改変・再配布の際は、この著作権表示と元リポジトリへの参照を残してください。
+//
 // 仕組み (Backglow と同じ方式):
 //   corebrightnessd に「画面が眠った/起きた」イベント (DisplayPowerStateEvent 4/2) と
 //   フェード時間 (LEPWMFactorFadeDuration) を送ると、ロゴの Factor を macOS 自身が
