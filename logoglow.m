@@ -1,23 +1,27 @@
-// logoglow: MacBook Pro (PROLED) 背面リンゴマークをゆっくり明滅させる常駐プロセス
+// logoglow: a small daemon that slowly "breathes" the glowing Apple logo on the
+// back of a MacBook Pro (PROLED XDR display models).
 //
 // Copyright (c) 2026 HiroakiWest — Original: https://github.com/HiroakiWest/logoglow
-// MIT License (see LICENSE). 改変・再配布の際は、この著作権表示と元リポジトリへの参照を残してください。
+// MIT License (see LICENSE). Modified or redistributed copies must retain this
+// copyright notice and the reference to the original repository.
 //
-// 仕組み (Backglow と同じ方式):
-//   corebrightnessd に「画面が眠った/起きた」イベント (DisplayPowerStateEvent 4/2) と
-//   フェード時間 (LEPWMFactorFadeDuration) を送ると、ロゴの Factor を macOS 自身が
-//   なめらかに 1→0 / 0→1 へフェードさせる。画面側はこの 2 つのイベントには反応しない。
-//   ※ 3 (WillSleep) は画面も暗くするので絶対に送らない。
-//   設定ファイルへの書き込みはない（setProperty で送る一時的なイベントのみ）。
+// How it works (same approach as Backglow):
+//   Sending corebrightnessd the "display did sleep / did wake" events
+//   (DisplayPowerStateEvent 4 / 2) together with a fade duration
+//   (LEPWMFactorFadeDuration) makes macOS itself fade the logo Factor smoothly
+//   1->0 / 0->1. The display does not react to these two events.
+//   NOTE: never send 3 (WillSleep) -- it dims the display as well.
+//   Nothing is written to preference files (setProperty only sends transient events).
 //
-//   点灯時の明るさは macOS のロゴ輝度（対応表 LEPWMBrightnessNitsMapping）で決まる。
-//   --setup で一定値（既定 100 nits ≒ 10%）に固定しておく。
+//   The lit brightness is determined by macOS's logo brightness mapping
+//   (LEPWMBrightnessNitsMapping). --setup pins it to a constant value
+//   (default 100 nits, roughly 10%).
 //
-// 1 周期: rise 秒で点灯 → fall 秒で消灯 → off 秒消えたまま
-// 使い方:
-//   logoglow [rise 秒 (5)] [fall 秒 (5)] [off 秒 (5)]   明滅（常駐）
-//   logoglow --setup [nits (100)]                        点灯時の明るさを固定（初回 1 回だけ。設定ファイルに保存される）
-//   logoglow --status                                     現在のロゴの状態を表示
+// One cycle: fade in over `rise` s -> fade out over `fall` s -> stay dark for `off` s
+// Usage:
+//   logoglow [rise_s (5)] [fall_s (5)] [off_s (5)]   breathe (run as a daemon)
+//   logoglow --setup [nits (100)]                    pin the lit brightness (run once; persisted by macOS)
+//   logoglow --status                                show the current logo state
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <objc/message.h>
@@ -25,7 +29,7 @@
 #import <dlfcn.h>
 #include <signal.h>
 
-enum { kDidWake = 2, kDidSleep = 4 };   // 3 (WillSleep) は画面を暗くするので使わない
+enum { kDidWake = 2, kDidSleep = 4 };   // 3 (WillSleep) also dims the display -- never use it
 static id gClient;
 static volatile sig_atomic_t gStop = 0;
 static void onSignal(int s) { (void)s; gStop = 1; }
@@ -42,7 +46,7 @@ static void fadeTo(BOOL on, double seconds) {
   setProp(@"DisplayPowerStateEvent", @(on ? kDidWake : kDidSleep));
 }
 
-// 内蔵画面が点いていて、ロックされていないときだけ動かす
+// Run only while the built-in display is on and the session is unlocked
 static BOOL shouldRun(void) {
   CGDirectDisplayID ids[16]; uint32_t n = 0; BOOL on = NO;
   CGGetOnlineDisplayList(16, ids, &n);
@@ -53,7 +57,7 @@ static BOOL shouldRun(void) {
   return d != nil && ![d[@"CGSSessionScreenIsLocked"] boolValue];
 }
 
-// 指定秒数待つ。途中で止める条件になったら NO
+// Wait for `sec` seconds; return NO as soon as we should stop
 static BOOL waitFor(double sec) {
   for (double t = 0; t < sec; t += 0.25) {
     if (gStop || !shouldRun()) return NO;
@@ -68,14 +72,14 @@ static id copyProp(NSString *key) {
 
 static NSArray *flatMap(double v) { return @[ @[ @0, @(v) ], @[ @3.4e38, @(v) ] ]; }
 
-// 点灯時の明るさを nits で固定する（照度による下限の引き上げも止める）。
-// corebrightnessd が設定ファイルに保存するので、初回に 1 回だけ実行すればよい。
+// Pin the lit brightness to `nits` (and disable the ambient-light minimum floor).
+// corebrightnessd persists these to its preference file, so run this only once.
 static int setup(double nits) {
   if (!(nits > 0 && nits <= 1000)) { fprintf(stderr, "nits must be 1-1000\n"); return 2; }
   setProp(@"LEPWMBrightnessNitsMapping", (id)flatMap(nits));
   setProp(@"LEPWMLuxToMinNitsRestrictionMapping", (id)flatMap(1));
   setProp(@"LEBacklightMode", @2);
-  // 画面輝度を同じ値で再設定して再計算させる（画面の見た目は変わらない）
+  // Re-apply the current display brightness to force a recompute (no visible change)
   void *ds = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_NOW);
   int (*getB)(CGDirectDisplayID, float *) = ds ? dlsym(ds, "DisplayServicesGetBrightness") : NULL;
   int (*setB)(CGDirectDisplayID, float) = ds ? dlsym(ds, "DisplayServicesSetBrightness") : NULL;
@@ -110,11 +114,11 @@ int main(int argc, char **argv) { @autoreleasepool {
 
   BOOL dark = NO;
   while (!gStop) { @autoreleasepool {
-    if (!shouldRun()) { sleep(1); continue; }       // 画面オフ等は macOS に任せる
-    if (!dark) { fadeTo(NO, 1.0); dark = YES; if (!waitFor(1.0)) continue; }  // 開始時はまず消す
+    if (!shouldRun()) { sleep(1); continue; }       // display off, locked, etc.: leave it to macOS
+    if (!dark) { fadeTo(NO, 1.0); dark = YES; if (!waitFor(1.0)) continue; }  // start from dark
     fadeTo(YES, rise);  dark = NO; if (!waitFor(rise)) continue;
     fadeTo(NO, fall);   dark = YES; if (!waitFor(fall + off)) continue;
   }}
-  if (shouldRun()) fadeTo(NO, 1.0);   // 終了時は消えたまま
+  if (shouldRun()) fadeTo(NO, 1.0);   // leave the logo dark on exit
   return 0;
 }}
