@@ -88,7 +88,7 @@ whole cycle as a table (they match measurements within about 1%).
 | Variable | Default | Meaning |
 |---|---|---|
 | `STIFFNESS` `DAMPING` `VELOCITY` | 0.1 0 0 | fade in: ≈ t², starts slowly, speeds up near full |
-| `DOWN_STIFFNESS` `DOWN_DAMPING` `DOWN_VELOCITY` | 3 1 5 | fade out: ≈ time-mirror of the fade-in — leaves full quickly, sinks slowly into dark |
+| `DOWN_STIFFNESS` `DOWN_DAMPING` `DOWN_VELOCITY` | 2.6 1 5.75 | fade out: time-mirror of the fade-in (within 0.5% on a gamma-2.2 scale) — leaves full quickly, sinks slowly into dark |
 
 ```sh
 make curve                                   # show the curves only (the logo is not touched)
@@ -127,6 +127,7 @@ To switch back to breathing mode, just run `make install`.
 
 | make | Direct | What it does |
 |---|---|---|
+| `make help` | — | List targets and variables with their current values |
 | `make setup [NITS=100]` | `logoglow --setup [nits]` | Pin the lit brightness (persisted by macOS) |
 | `make install [RISE= FALL= ON= OFF= STIFFNESS= … DOWN_VELOCITY=]` | `logoglow [rise] [fall] [off] [k c v] [down k c v] [on]` | Breathing mode (`make` installs it as a login item) |
 | `make curve [same variables]` | `logoglow --curve [rise] [fall] [k c v] [down k c v] [on] [off]` | Print one cycle (settings + brightness table) |
@@ -328,7 +329,7 @@ corebrightnessd は `x'' = k·(1 − x) − c·x'`（`x(0) = 0, x'(0) = v`）を
 | 変数 | 既定値 | 内容 |
 |---|---|---|
 | `STIFFNESS` `DAMPING` `VELOCITY` | 0.1 0 0 | 点灯: ≈ t²。最初ゆっくり、最大の近くで速く |
-| `DOWN_STIFFNESS` `DOWN_DAMPING` `DOWN_VELOCITY` | 3 1 5 | 消灯: 点灯を時間で裏返した形に近い。最大からは速く離れ、暗いところでじわっと消える |
+| `DOWN_STIFFNESS` `DOWN_DAMPING` `DOWN_VELOCITY` | 2.6 1 5.75 | 消灯: 点灯を時間で裏返した形（目の感じ方の尺度で誤差 0.5% 以内）。最大からは速く離れ、暗いところでじわっと消える |
 
 ```sh
 make curve                                   # 曲線の表だけ表示（ロゴは動かさない）
@@ -366,6 +367,7 @@ make steady NITS=60      # 好きな明るさ（1〜1000 nits）
 
 | make | 直接実行 | 内容 |
 |---|---|---|
+| `make help` | — | ターゲットと変数（今の値つき）の一覧 |
 | `make setup [NITS=100]` | `logoglow --setup [nits]` | 点灯時の明るさを固定（macOS が保存） |
 | `make install [RISE= FALL= ON= OFF= STIFFNESS= … DOWN_VELOCITY=]` | `logoglow [rise] [fall] [off] [k c v] [down k c v] [on]` | 明滅モード（`make` は自動起動として登録） |
 | `make curve [同じ変数]` | `logoglow --curve [rise] [fall] [k c v] [down k c v] [on] [off]` | 1 周期を表示（設定と明るさの表） |

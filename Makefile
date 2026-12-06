@@ -12,18 +12,56 @@ OFF     ?= 3
 STIFFNESS ?= 0.1
 DAMPING   ?= 0
 VELOCITY  ?= 0
-DOWN_STIFFNESS ?= 3
+DOWN_STIFFNESS ?= 2.6
 DOWN_DAMPING   ?= 1
-DOWN_VELOCITY  ?= 5
+DOWN_VELOCITY  ?= 5.75
 SPRINGS = $(STIFFNESS) $(DAMPING) $(VELOCITY) $(DOWN_STIFFNESS) $(DOWN_DAMPING) $(DOWN_VELOCITY)
 NITS    ?= 100
 
 CFLAGS  = -O2 -fobjc-arc -Wno-deprecated-declarations
 LDFLAGS = -framework Foundation -framework CoreGraphics
 
-.PHONY: all install uninstall setup steady on off status curve clean
+
+.PHONY: help all install uninstall setup steady on off status curve clean
 
 all: logoglow
+
+help:
+	@echo 'logoglow -- breathe the glowing Apple logo (MacBook Pro)'
+	@echo ''
+	@echo 'Targets / ターゲット'
+	@echo '  make help          this help / この説明'
+	@echo '  make curve [VAR=…] show settings + one cycle as a table; logo untouched / 設定と1周期の表を表示（ロゴは動かさない）'
+	@echo '  make install [VAR=…] apply: install + start the daemon, prints the table / 反映（常駐を入れ直し、表も表示）'
+	@echo '  make uninstall     stop and remove the daemon / 常駐を止めて削除'
+	@echo '  make status        current logo state / 今の状態'
+	@echo '  make setup [NITS=] pin the lit brightness (once) / 点灯時の明るさを固定（初回のみ）'
+	@echo '  make steady [NITS=]  steady light instead of breathing / 明滅せず点けっぱなし'
+	@echo '  make on | make off turn the logo on/off now / 今すぐ点灯・消灯'
+	@echo ''
+	@echo 'Timing, seconds / 時間（秒）   [current value / 今の値]'
+	@echo '  RISE=$(RISE)   fade in / 点灯にかける時間'
+	@echo '  ON=$(ON)     hold at full / 最大のまま止める時間'
+	@echo '  FALL=$(FALL)   fade out / 消灯にかける時間'
+	@echo '  OFF=$(OFF)    hold dark / 消えたまま止める時間'
+	@echo ''
+	@echo 'Fade-in curve / 点灯の曲線'
+	@echo '  STIFFNESS=$(STIFFNESS)   spring strength / ばねの強さ   (0.01-1000)'
+	@echo '  DAMPING=$(DAMPING)       braking / 減衰                 (0-1000; no effect above 2*sqrt(STIFFNESS))'
+	@echo '  VELOCITY=$(VELOCITY)      initial speed / 初速度         (0-100)'
+	@echo 'Fade-out curve / 消灯の曲線 (same meanings / 意味は同じ)'
+	@echo '  DOWN_STIFFNESS=$(DOWN_STIFFNESS)  DOWN_DAMPING=$(DOWN_DAMPING)  DOWN_VELOCITY=$(DOWN_VELOCITY)'
+	@echo ''
+	@echo 'What changes what / 効き方 (check with make curve / make curve で確認)'
+	@echo '  Fade in:  VELOCITY or DAMPING larger -> leaves dark sooner (less gentle start)'
+	@echo '            VELOCITY・DAMPING を大きく -> 暗い所から早く出る（出だしのじわっと感が減る）'
+	@echo '  Fade out: DOWN_* smaller -> dim light lingers longer, vanishes more gently'
+	@echo '            DOWN_* を小さく -> 暗い光が長く残り、消え方が穏やか'
+	@echo '            DOWN_* larger  -> goes dark sooner (more abrupt); too large = dark before FALL ends'
+	@echo '            DOWN_* を大きく -> 早く暗くなる（消え方が急）。大きすぎると FALL より前に消える'
+	@echo '  Defaults: fade-out = time-mirror of fade-in / 既定値: 消灯は点灯を時間で裏返した形'
+	@echo ''
+	@echo 'Example / 例:  make curve DOWN_STIFFNESS=2   ->   make install DOWN_STIFFNESS=2'
 
 logoglow: logoglow.m
 	clang $(CFLAGS) $< -o $@ $(LDFLAGS)

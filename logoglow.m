@@ -20,7 +20,7 @@
 // One cycle: fade in over `rise` s -> stay full for `on` s -> fade out over `fall` s
 //            -> stay dark for `off` s  (holds are just waits: nothing is written)
 // Usage:
-//   logoglow [rise_s (8)] [fall_s (8)] [off_s (3)] [k c v (0.1 0 0)] [down k c v (3 1 5)] [on_s (0)]
+//   logoglow [rise_s (8)] [fall_s (8)] [off_s (3)] [k c v (0.1 0 0)] [down k c v (2.6 1 5.75)] [on_s (0)]
 //                                                    breathe (run as a daemon)
 //   logoglow --curve [rise_s] [fall_s] [k c v] [down k c v] [on_s] [off_s]   print the cycle and fade curves
 //   (k = spring stiffness, c = damping, v = initial velocity; see fadeTo)
@@ -50,13 +50,14 @@ static void setProp(NSString *key, NSNumber *value) {
 // on time. A fade-out with the same profile is the mirror image, 1 - x.
 // Fade-in and fade-out get separate profiles:
 //   up   k 0.1, c 0, v 0 -> ease-in, ~t^2: starts slowly, speeds up near full
-//   down k 3,   c 1, v 5 -> ease-out, ~ the time-mirror of the fade-in: leaves
+//   down k 2.6, c 1, v 5.75 -> ease-out, the time-mirror of the fade-in (fitted
+//                           on a gamma-2.2 scale to within 0.5%): leaves
 //                           full quickly, then sinks slowly into dark
 //   k 10, c 6.33, v 0 is macOS's own default (nearly linear).
 // Negative damping (or stiffness 0) makes corebrightnessd's factor NaN until it
 // is restarted, so values are range-checked (negative velocity is untested).
 typedef struct { double k, c, v; } Spring;
-static Spring gUp = { 0.1, 0, 0 }, gDown = { 3, 1, 5 };
+static Spring gUp = { 0.1, 0, 0 }, gDown = { 2.6, 1, 5.75 };
 static BOOL springOK(Spring s) {
   return s.k >= 0.01 && s.k <= 1000 && s.c >= 0 && s.c <= 1000 && s.v >= 0 && s.v <= 100;
 }
