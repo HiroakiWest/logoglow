@@ -9,6 +9,12 @@
     <string>@RISE@</string>
     <string>@FALL@</string>
     <string>@OFF@</string>
+    <string>@S0@</string>
+    <string>@S1@</string>
+    <string>@S2@</string>
+    <string>@S3@</string>
+    <string>@S4@</string>
+    <string>@S5@</string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>

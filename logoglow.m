@@ -19,7 +19,10 @@
 //
 // One cycle: fade in over `rise` s -> fade out over `fall` s -> stay dark for `off` s
 // Usage:
-//   logoglow [rise_s (5)] [fall_s (5)] [off_s (5)]   breathe (run as a daemon)
+//   logoglow [rise_s (8)] [fall_s (8)] [off_s (5)] [k c v (0.1 0 0)] [down k c v (3 1 5)]
+//                                                    breathe (run as a daemon)
+//   logoglow --curve [rise_s] [fall_s] [k c v] [down k c v]   print the computed fade curves
+//   (k = spring stiffness, c = damping, v = initial velocity; see fadeTo)
 //   logoglow --setup [nits (100)]                    pin the lit brightness (run once; persisted by macOS)
 //   logoglow --on [fade_s (1)]                       turn the logo on now (steady, no daemon needed)
 //   logoglow --off [fade_s (1)]                      turn the logo off now
@@ -39,11 +42,31 @@ static void onSignal(int s) { (void)s; gStop = 1; }
 static void setProp(NSString *key, NSNumber *value) {
   ((BOOL (*)(id, SEL, id, id))objc_msgSend)(gClient, @selector(setProperty:forKey:), value, key);
 }
+// The ramp-spring profile shapes the fade curve. Measured behaviour of
+// corebrightnessd: it integrates  x'' = k (1 - x) - c x',  x(0) = 0, x'(0) = v
+// (mass 1) over tau = 0..1 (tau = elapsed / fade duration), with c capped at
+// critical damping 2*sqrt(k), and normalises by x(1) so the fade ends exactly
+// on time. A fade-out with the same profile is the mirror image, 1 - x.
+// Fade-in and fade-out get separate profiles:
+//   up   k 0.1, c 0, v 0 -> ease-in, ~t^2: starts slowly, speeds up near full
+//   down k 3,   c 1, v 5 -> ease-out, ~ the time-mirror of the fade-in: leaves
+//                           full quickly, then sinks slowly into dark
+//   k 10, c 6.33, v 0 is macOS's own default (nearly linear).
+// Negative damping (or stiffness 0) makes corebrightnessd's factor NaN until it
+// is restarted, so values are range-checked (negative velocity is untested).
+typedef struct { double k, c, v; } Spring;
+static Spring gUp = { 0.1, 0, 0 }, gDown = { 3, 1, 5 };
+static BOOL springOK(Spring s) {
+  return s.k >= 0.01 && s.k <= 1000 && s.c >= 0 && s.c <= 1000 && s.v >= 0 && s.v <= 100;
+}
+static const char *kSpringRange = "stiffness must be 0.01-1000, damping 0-1000, velocity 0-100\n";
+
 static void fadeTo(BOOL on, double seconds) {
+  Spring s = on ? gUp : gDown;
   setProp(@"RampSpringProfileMass", @1.0);
-  setProp(@"RampSpringProfileStiffness", @10.0);
-  setProp(@"RampSpringProfileDamping", @6.33);
-  setProp(@"RampSpringProfileVelocity", @0.0);
+  setProp(@"RampSpringProfileStiffness", @(s.k));
+  setProp(@"RampSpringProfileDamping", @(s.c));
+  setProp(@"RampSpringProfileVelocity", @(s.v));
   setProp(@"LEPWMFactorFadeDuration", @(seconds));
   setProp(@"DisplayPowerStateEvent", @(on ? kDidWake : kDidSleep));
 }
@@ -60,10 +83,14 @@ static BOOL shouldRun(void) {
 }
 
 // Wait for `sec` seconds; return NO as soon as we should stop
+// (measured against the real clock: shouldRun() itself takes time, so counting
+// sleep steps would stretch every phase and add an unintended hold at full brightness)
 static BOOL waitFor(double sec) {
-  for (double t = 0; t < sec; t += 0.25) {
+  NSDate *end = [NSDate dateWithTimeIntervalSinceNow:sec];
+  while (end.timeIntervalSinceNow > 0) {
     if (gStop || !shouldRun()) return NO;
-    usleep(250000);
+    double left = end.timeIntervalSinceNow;
+    usleep((useconds_t)(fmin(fmax(left, 0), 0.25) * 1e6));
   }
   return YES;
 }
@@ -110,7 +137,40 @@ static int status(void) {
   return 0;
 }
 
+// Model of the fade curve (see fadeTo); matches measurements within ~1%
+static double springX(Spring s, double tau) {
+  double c = fmin(s.c, 2 * sqrt(s.k)), x = 0, v = s.v, dt = 1e-5;
+  for (double t = 0; t < tau; t += dt) { v += (s.k * (1 - x) - c * v) * dt; x += v * dt; }
+  return x;
+}
+static void printCurve(const char *name, Spring s, double seconds, BOOL up) {
+  double end = springX(s, 1), step = seconds <= 12 ? 1 : seconds / 12;
+  printf("%s %gs  (k=%g c=%g v=%g)\n ", name, seconds, s.k, s.c, s.v);
+  for (double t = 0; t <= seconds + 1e-9; t += step) printf(" %5.1fs", t);
+  printf("\n ");
+  for (double t = 0; t <= seconds + 1e-9; t += step) {
+    double x = springX(s, t / seconds) / end;
+    printf("  %5.3f", up ? x : 1 - x);
+  }
+  printf("\n");
+}
+
+// Parse "[rise] [fall] [k c v] [down k c v]" starting at argv[i] (rise/fall optional for --curve)
+static void parseSprings(int argc, char **argv, int i) {
+  double *f[] = { &gUp.k, &gUp.c, &gUp.v, &gDown.k, &gDown.c, &gDown.v };
+  for (int j = 0; j < 6 && i + j < argc; j++) *f[j] = atof(argv[i + j]);
+}
+
 int main(int argc, char **argv) { @autoreleasepool {
+  if (argc > 1 && !strcmp(argv[1], "--curve")) {
+    double rise = argc > 2 ? atof(argv[2]) : 8, fall = argc > 3 ? atof(argv[3]) : 8;
+    parseSprings(argc, argv, 4);
+    if (!springOK(gUp) || !springOK(gDown) || !(rise > 0 && fall > 0)) { fprintf(stderr, "%s", kSpringRange); return 2; }
+    printf("brightness (1 = full)\n");
+    printCurve("fade in ", gUp, rise, YES);
+    printCurve("fade out", gDown, fall, NO);
+    return 0;
+  }
   if (!dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_NOW)) return 1;
   gClient = [NSClassFromString(@"BrightnessSystemClient") new];
   if (!gClient) return 1;
@@ -119,10 +179,12 @@ int main(int argc, char **argv) { @autoreleasepool {
   if (argc > 1 && !strcmp(argv[1], "--on")) return turn(YES, argc > 2 ? atof(argv[2]) : 1.0);
   if (argc > 1 && !strcmp(argv[1], "--off")) return turn(NO, argc > 2 ? atof(argv[2]) : 1.0);
   if (argc > 1 && argv[1][0] == '-') {
-    fprintf(stderr, "usage: logoglow [rise_s] [fall_s] [off_s] | --setup [nits] | --on [fade_s] | --off [fade_s] | --status\n"); return 2; }
+    fprintf(stderr, "usage: logoglow [rise_s] [fall_s] [off_s] [k c v] [down k c v] | --curve [rise_s] [fall_s] [k c v] [down k c v] | --setup [nits] | --on [fade_s] | --off [fade_s] | --status\n"); return 2; }
 
-  double rise = argc > 1 ? atof(argv[1]) : 5, fall = argc > 2 ? atof(argv[2]) : 5, off = argc > 3 ? atof(argv[3]) : 5;
-  if (!(rise > 0 && fall > 0 && off >= 0)) { fprintf(stderr, "usage: logoglow [rise_s] [fall_s] [off_s]\n"); return 2; }
+  double rise = argc > 1 ? atof(argv[1]) : 8, fall = argc > 2 ? atof(argv[2]) : 8, off = argc > 3 ? atof(argv[3]) : 5;
+  parseSprings(argc, argv, 4);
+  if (!(rise > 0 && fall > 0 && off >= 0)) { fprintf(stderr, "usage: logoglow [rise_s] [fall_s] [off_s] [k c v] [down k c v]\n"); return 2; }
+  if (!springOK(gUp) || !springOK(gDown)) { fprintf(stderr, "%s", kSpringRange); return 2; }
   signal(SIGTERM, onSignal); signal(SIGINT, onSignal); signal(SIGHUP, onSignal);
 
   BOOL dark = NO;
