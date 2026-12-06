@@ -127,7 +127,7 @@ To switch back to breathing mode, just run `make install`.
 
 | make | Direct | What it does |
 |---|---|---|
-| `make help` | — | List targets and variables with their current values |
+| `make help` | — | List targets and variables with their current values (Japanese: `make jhelp`) |
 | `make setup [NITS=100]` | `logoglow --setup [nits]` | Pin the lit brightness (persisted by macOS) |
 | `make install [RISE= FALL= ON= OFF= STIFFNESS= … DOWN_VELOCITY=]` | `logoglow [rise] [fall] [off] [k c v] [down k c v] [on]` | Breathing mode (`make` installs it as a login item) |
 | `make curve [same variables]` | `logoglow --curve [rise] [fall] [k c v] [down k c v] [on] [off]` | Print one cycle (settings + brightness table) |
@@ -367,7 +367,7 @@ make steady NITS=60      # 好きな明るさ（1〜1000 nits）
 
 | make | 直接実行 | 内容 |
 |---|---|---|
-| `make help` | — | ターゲットと変数（今の値つき）の一覧 |
+| `make jhelp` | — | ターゲットと変数（今の値つき）の一覧（英語は `make help`） |
 | `make setup [NITS=100]` | `logoglow --setup [nits]` | 点灯時の明るさを固定（macOS が保存） |
 | `make install [RISE= FALL= ON= OFF= STIFFNESS= … DOWN_VELOCITY=]` | `logoglow [rise] [fall] [off] [k c v] [down k c v] [on]` | 明滅モード（`make` は自動起動として登録） |
 | `make curve [同じ変数]` | `logoglow --curve [rise] [fall] [k c v] [down k c v] [on] [off]` | 1 周期を表示（設定と明るさの表） |
