@@ -68,8 +68,9 @@ sudo killall corebrightnessd
 ### Breathing mode
 
 ```sh
-make install                          # default: fade in 8 s → fade out 8 s → dark 5 s
-make install RISE=30 FALL=30 OFF=10   # custom tempo (seconds)
+make install                          # default: fade in 8 s → full 0 s → fade out 8 s → dark 3 s
+make install RISE=30 FALL=30 ON=3 OFF=10   # custom tempo (seconds)
+make curve ON=3                       # preview one cycle as a table without touching the logo
 ```
 
 Installs `~/.local/bin/logoglow` and a LaunchAgent (`local.logoglow`) so it starts at login.
@@ -81,8 +82,8 @@ The shape of each fade is set by macOS's ramp spring, separately for fade-in and
 stiffness `k`, damping `c` and initial velocity `v` (mass is fixed at 1).
 corebrightnessd integrates `x'' = k·(1 − x) − c·x'` with `x(0) = 0, x'(0) = v` over the whole
 fade (time scaled to 0…1), caps `c` at critical damping `2√k`, and rescales so the fade ends
-exactly on time; a fade-out shows `1 − x`. `make install` and `make curve` print the computed
-curves (they match measurements within about 1%).
+exactly on time; a fade-out shows `1 − x`. `make install` and `make curve` print the settings and one
+whole cycle as a table (they match measurements within about 1%).
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -127,8 +128,8 @@ To switch back to breathing mode, just run `make install`.
 | make | Direct | What it does |
 |---|---|---|
 | `make setup [NITS=100]` | `logoglow --setup [nits]` | Pin the lit brightness (persisted by macOS) |
-| `make install [RISE= FALL= OFF= STIFFNESS= … DOWN_VELOCITY=]` | `logoglow [rise] [fall] [off] [k c v] [down k c v]` | Breathing mode (`make` installs it as a login item) |
-| `make curve [same variables]` | `logoglow --curve [rise] [fall] [k c v] [down k c v]` | Print the computed fade curve |
+| `make install [RISE= FALL= ON= OFF= STIFFNESS= … DOWN_VELOCITY=]` | `logoglow [rise] [fall] [off] [k c v] [down k c v] [on]` | Breathing mode (`make` installs it as a login item) |
+| `make curve [same variables]` | `logoglow --curve [rise] [fall] [k c v] [down k c v] [on] [off]` | Print one cycle (settings + brightness table) |
 | `make steady [NITS=100]` | — | Steady mode (setup + stop daemon + turn on) |
 | `make on` | `logoglow --on [fade_s]` | Turn the logo on now |
 | `make off` | `logoglow --off [fade_s]` | Turn the logo off now (until macOS turns it on, e.g. after sleep) |
@@ -308,8 +309,9 @@ sudo killall corebrightnessd
 #### 明滅モード
 
 ```sh
-make install                          # 既定: 8 秒で点灯 → 8 秒で消灯 → 5 秒消えたまま
-make install RISE=30 FALL=30 OFF=10   # テンポを変える（単位は秒）
+make install                          # 既定: 8 秒で点灯 → 最大のまま 0 秒 → 8 秒で消灯 → 3 秒消えたまま
+make install RISE=30 FALL=30 ON=3 OFF=10   # テンポを変える（単位は秒）
+make curve ON=3                       # ロゴは動かさず、1 周期を表で確認
 ```
 
 `~/.local/bin/logoglow` と、ログイン時の自動起動の設定（LaunchAgent `local.logoglow`）を入れます。
@@ -321,7 +323,7 @@ make install RISE=30 FALL=30 OFF=10   # テンポを変える（単位は秒）
 ばねの強さ `k`、減衰 `c`、初速度 `v` の3つです（質量は 1 で固定）。
 corebrightnessd は `x'' = k·(1 − x) − c·x'`（`x(0) = 0, x'(0) = v`）をフェード全体（時間を 0〜1 に縮めたもの）で計算し、
 `c` は臨界減衰 `2√k` で頭打ちにして、ちょうど最後に終わるよう拡大して使います。消灯では `1 − x` になります。
-`make install` と `make curve` で、計算した曲線を表で表示します（実測との差は約 1% 以内）。
+`make install` と `make curve` で、設定と 1 周期分の明るさを表で表示します（実測との差は約 1% 以内）。
 
 | 変数 | 既定値 | 内容 |
 |---|---|---|
@@ -365,8 +367,8 @@ make steady NITS=60      # 好きな明るさ（1〜1000 nits）
 | make | 直接実行 | 内容 |
 |---|---|---|
 | `make setup [NITS=100]` | `logoglow --setup [nits]` | 点灯時の明るさを固定（macOS が保存） |
-| `make install [RISE= FALL= OFF= STIFFNESS= … DOWN_VELOCITY=]` | `logoglow [rise] [fall] [off] [k c v] [down k c v]` | 明滅モード（`make` は自動起動として登録） |
-| `make curve [同じ変数]` | `logoglow --curve [rise] [fall] [k c v] [down k c v]` | 計算したフェード曲線を表示 |
+| `make install [RISE= FALL= ON= OFF= STIFFNESS= … DOWN_VELOCITY=]` | `logoglow [rise] [fall] [off] [k c v] [down k c v] [on]` | 明滅モード（`make` は自動起動として登録） |
+| `make curve [同じ変数]` | `logoglow --curve [rise] [fall] [k c v] [down k c v] [on] [off]` | 1 周期を表示（設定と明るさの表） |
 | `make steady [NITS=100]` | — | 固定モード（setup ＋ 常駐を停止 ＋ 点灯） |
 | `make on` | `logoglow --on [フェード秒]` | 今すぐ点灯 |
 | `make off` | `logoglow --off [フェード秒]` | 今すぐ消灯（スリープ復帰などで macOS が点けるまで） |

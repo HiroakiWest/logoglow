@@ -15,6 +15,7 @@
     <string>@S3@</string>
     <string>@S4@</string>
     <string>@S5@</string>
+    <string>@ON@</string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>

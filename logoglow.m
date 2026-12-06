@@ -17,11 +17,12 @@
 //   (LEPWMBrightnessNitsMapping). --setup pins it to a constant value
 //   (default 100 nits, roughly 10%).
 //
-// One cycle: fade in over `rise` s -> fade out over `fall` s -> stay dark for `off` s
+// One cycle: fade in over `rise` s -> stay full for `on` s -> fade out over `fall` s
+//            -> stay dark for `off` s  (holds are just waits: nothing is written)
 // Usage:
-//   logoglow [rise_s (8)] [fall_s (8)] [off_s (5)] [k c v (0.1 0 0)] [down k c v (3 1 5)]
+//   logoglow [rise_s (8)] [fall_s (8)] [off_s (3)] [k c v (0.1 0 0)] [down k c v (3 1 5)] [on_s (0)]
 //                                                    breathe (run as a daemon)
-//   logoglow --curve [rise_s] [fall_s] [k c v] [down k c v]   print the computed fade curves
+//   logoglow --curve [rise_s] [fall_s] [k c v] [down k c v] [on_s] [off_s]   print the cycle and fade curves
 //   (k = spring stiffness, c = damping, v = initial velocity; see fadeTo)
 //   logoglow --setup [nits (100)]                    pin the lit brightness (run once; persisted by macOS)
 //   logoglow --on [fade_s (1)]                       turn the logo on now (steady, no daemon needed)
@@ -143,16 +144,32 @@ static double springX(Spring s, double tau) {
   for (double t = 0; t < tau; t += dt) { v += (s.k * (1 - x) - c * v) * dt; x += v * dt; }
   return x;
 }
-static void printCurve(const char *name, Spring s, double seconds, BOOL up) {
-  double end = springX(s, 1), step = seconds <= 12 ? 1 : seconds / 12;
-  printf("%s %gs  (k=%g c=%g v=%g)\n ", name, seconds, s.k, s.c, s.v);
-  for (double t = 0; t <= seconds + 1e-9; t += step) printf(" %5.1fs", t);
-  printf("\n ");
-  for (double t = 0; t <= seconds + 1e-9; t += step) {
-    double x = springX(s, t / seconds) / end;
-    printf("  %5.3f", up ? x : 1 - x);
+// Print the settings (named as the make variables) and one whole cycle as a
+// vertical timeline with the computed brightness and a bar.
+static void printCycle(double rise, double on, double fall, double off) {
+  double total = rise + on + fall + off, step = total <= 30 ? 1 : total / 30;
+  double upEnd = springX(gUp, 1), downEnd = springX(gDown, 1);
+  printf("Settings (make variables)\n");
+  printf("  fade in : RISE=%g s   STIFFNESS=%g (spring strength)  DAMPING=%g (braking)  VELOCITY=%g (initial speed)\n",
+         rise, gUp.k, gUp.c, gUp.v);
+  printf("  full on : ON=%g s\n", on);
+  printf("  fade out: FALL=%g s   DOWN_STIFFNESS=%g (spring strength)  DOWN_DAMPING=%g (braking)  DOWN_VELOCITY=%g (initial speed)\n",
+         fall, gDown.k, gDown.c, gDown.v);
+  printf("  dark    : OFF=%g s\n", off);
+  printf("  one cycle = %g s\n\n", total);
+  printf("   time  phase     level (1 = full)\n");
+  for (int i = 0; i * step <= total + 1e-9; i++) {
+    double t = i * step, x; const char *phase;
+    if (t < rise)                     { phase = "fade in";  x = springX(gUp, t / rise) / upEnd; }
+    else if (t < rise + on)           { phase = "full on";  x = 1; }
+    else if (t <= rise + on + fall)   { phase = "fade out"; x = 1 - springX(gDown, (t - rise - on) / fall) / downEnd; }
+    else                              { phase = "dark";     x = 0; }
+    if (t >= total - 1e-9) phase = "(repeat)";
+    if (x < 0) x = 0;
+    printf("  %5.1fs %-9s %5.3f ", t, phase, x);
+    for (int j = 0; j < (int)(x * 40 + 0.5); j++) printf("\u2588");
+    printf("\n");
   }
-  printf("\n");
 }
 
 // Parse "[rise] [fall] [k c v] [down k c v]" starting at argv[i] (rise/fall optional for --curve)
@@ -164,11 +181,10 @@ static void parseSprings(int argc, char **argv, int i) {
 int main(int argc, char **argv) { @autoreleasepool {
   if (argc > 1 && !strcmp(argv[1], "--curve")) {
     double rise = argc > 2 ? atof(argv[2]) : 8, fall = argc > 3 ? atof(argv[3]) : 8;
+    double on = argc > 10 ? atof(argv[10]) : 0, off = argc > 11 ? atof(argv[11]) : 3;
     parseSprings(argc, argv, 4);
-    if (!springOK(gUp) || !springOK(gDown) || !(rise > 0 && fall > 0)) { fprintf(stderr, "%s", kSpringRange); return 2; }
-    printf("brightness (1 = full)\n");
-    printCurve("fade in ", gUp, rise, YES);
-    printCurve("fade out", gDown, fall, NO);
+    if (!springOK(gUp) || !springOK(gDown) || !(rise > 0 && fall > 0 && on >= 0 && off >= 0)) { fprintf(stderr, "%s", kSpringRange); return 2; }
+    printCycle(rise, on, fall, off);
     return 0;
   }
   if (!dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_NOW)) return 1;
@@ -179,11 +195,12 @@ int main(int argc, char **argv) { @autoreleasepool {
   if (argc > 1 && !strcmp(argv[1], "--on")) return turn(YES, argc > 2 ? atof(argv[2]) : 1.0);
   if (argc > 1 && !strcmp(argv[1], "--off")) return turn(NO, argc > 2 ? atof(argv[2]) : 1.0);
   if (argc > 1 && argv[1][0] == '-') {
-    fprintf(stderr, "usage: logoglow [rise_s] [fall_s] [off_s] [k c v] [down k c v] | --curve [rise_s] [fall_s] [k c v] [down k c v] | --setup [nits] | --on [fade_s] | --off [fade_s] | --status\n"); return 2; }
+    fprintf(stderr, "usage: logoglow [rise_s] [fall_s] [off_s] [k c v] [down k c v] [on_s] | --curve [rise_s] [fall_s] [k c v] [down k c v] [on_s] [off_s] | --setup [nits] | --on [fade_s] | --off [fade_s] | --status\n"); return 2; }
 
-  double rise = argc > 1 ? atof(argv[1]) : 8, fall = argc > 2 ? atof(argv[2]) : 8, off = argc > 3 ? atof(argv[3]) : 5;
+  double rise = argc > 1 ? atof(argv[1]) : 8, fall = argc > 2 ? atof(argv[2]) : 8, off = argc > 3 ? atof(argv[3]) : 3;
+  double on = argc > 10 ? atof(argv[10]) : 0;
   parseSprings(argc, argv, 4);
-  if (!(rise > 0 && fall > 0 && off >= 0)) { fprintf(stderr, "usage: logoglow [rise_s] [fall_s] [off_s] [k c v] [down k c v]\n"); return 2; }
+  if (!(rise > 0 && fall > 0 && off >= 0 && on >= 0)) { fprintf(stderr, "usage: logoglow [rise_s] [fall_s] [off_s] [k c v] [down k c v] [on_s]\n"); return 2; }
   if (!springOK(gUp) || !springOK(gDown)) { fprintf(stderr, "%s", kSpringRange); return 2; }
   signal(SIGTERM, onSignal); signal(SIGINT, onSignal); signal(SIGHUP, onSignal);
 
@@ -191,7 +208,7 @@ int main(int argc, char **argv) { @autoreleasepool {
   while (!gStop) { @autoreleasepool {
     if (!shouldRun()) { sleep(1); continue; }       // display off, locked, etc.: leave it to macOS
     if (!dark) { fadeTo(NO, 1.0); dark = YES; if (!waitFor(1.0)) continue; }  // start from dark
-    fadeTo(YES, rise);  dark = NO; if (!waitFor(rise)) continue;
+    fadeTo(YES, rise);  dark = NO; if (!waitFor(rise + on)) continue;
     fadeTo(NO, fall);   dark = YES; if (!waitFor(fall + off)) continue;
   }}
   if (shouldRun()) fadeTo(NO, 1.0);   // leave the logo dark on exit
